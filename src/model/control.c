@@ -238,6 +238,9 @@ int control_press(struct rig *r, int key, int mode, int hold, control_run_fn run
     int lay = playing(r, key, mode);
     const struct preset_controls *c = table_of(r, key, mode, hold, lay);
     int state = state_of(r, key, mode, hold, lay), n = 0;
+    uint32_t loads = r->loads;              /* a link may load a preset (a PRESET / BANK function): that overwrites
+                                               r->preset.controls, which c points into, so stop before reading the
+                                               new preset's links as if they were this one's (a second jump) */
     for (int i = 0; i < c->count; i++) {
         const struct control *l = &c->c[i];
         if (!in_group(l, key, mode, hold, lay) || l->when == CW_MOMENT || !usable(r, l))
@@ -247,6 +250,8 @@ int control_press(struct rig *r, int key, int mode, int hold, control_run_fn run
         else
             run_link(l, run, ctx);
         n++;
+        if (r->loads != loads)
+            break;
     }
     return n;
 }
@@ -256,6 +261,7 @@ int control_moment(struct rig *r, int key, int mode, int down, control_run_fn ru
     int lay = playing(r, key, mode);
     const struct preset_controls *c = table_of(r, key, mode, 0, lay);
     int n = 0;
+    uint32_t loads = r->loads;              /* as control_press: a link that loads a preset invalidates c */
     if (!down)                              /* the gates it holds, links or not (the preset or mode may have changed) */
         mods_key_up(key);
     for (int i = 0; i < c->count; i++) {
@@ -270,6 +276,8 @@ int control_moment(struct rig *r, int key, int mode, int down, control_run_fn ru
         else if (down)
             run_link(l, run, ctx);
         n++;
+        if (r->loads != loads)
+            break;
     }
     return n;
 }
