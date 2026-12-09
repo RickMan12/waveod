@@ -224,6 +224,31 @@ static void refresh_knobs(struct ui_ctx *ui)
     }
 }
 
+/* turning a quick knob when the knobs are not on screen (the stomp and scene tabs do not draw them):
+ * a toast shows what the knob changed and its new value, the number moving as it turns. */
+static void quick_knob_toast(struct ui_ctx *ui, int i)
+{
+    const struct quick_knob *q = &ui->assign.quick[i];
+    char msg[48];
+    if (q->slot == QUICK_VOLUME) {
+        lv_snprintf(msg, sizeof msg, "PRESET VOL  %d", ui->rig->preset.volume);
+    } else if (q->slot == QUICK_BPM) {
+        lv_snprintf(msg, sizeof msg, "BPM  %d", ui->rig->preset.bpm);
+    } else {
+        struct rig_param p;
+        if (q->slot < 0 || rig_param(ui->rig, q->slot, q->k, &p) != 0)
+            return;                                 /* nothing assigned: no toast */
+        char label[24];
+        ui_param_label(&p, label, sizeof label);
+        const char *tag = ui_slot_tag(ui, q->slot);
+        if (tag && tag[0])
+            lv_snprintf(msg, sizeof msg, "%s %s  %s", tag, label, p.text);
+        else
+            lv_snprintf(msg, sizeof msg, "%s  %s", label, p.text);
+    }
+    ui_toast(msg);
+}
+
 static void refresh(struct ui_ctx *ui)
 {
     const struct rig *r = ui->rig;
@@ -301,6 +326,8 @@ static int input(struct ui_ctx *ui, const struct input_event *ev)
         else if (q->slot >= 0)
             rig_param_nudge(ui->rig, q->slot, q->k, ev->fast);
         ui_changed();
+        if (ui->current != SCR_PRESET)              /* stomp / scenes: the knobs are not drawn, so show a toast */
+            quick_knob_toast(ui, i);
         return 1;
     }
     if (ui_pressed(ev, BTN_MENU)) {
