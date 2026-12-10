@@ -1,0 +1,88 @@
+# Builds ONLY the pedal firmware update file (waveod-<version>.bin) and uploads it as an artifact.
+# Lean version of release.yml's firmware job: no Studio, no clonefit, no fwports, no macOS, no tag/version gating.
+# Run by hand: Actions > Firmware only > Run workflow > pick the branch/commit.
+name: Firmware only
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: branch or commit to build
+        required: true
+        default: feat/rfx-boot
+
+permissions:
+  contents: read
+
+env:
+  ATFE_VERSION: 23.1.0
+  ATFE_SHA256: f1aec4fd8ae5c74186c00f620a8c1eea9d03d4d51db2eba5bcd4e707b4c19fe7
+
+jobs:
+  firmware:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Line endings as committed
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          submodules: true
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Python packages and Ninja
+        run: python -m pip install numpy ninja unicorn capstone certifi
+
+      - name: Arm Toolchain for Embedded (cache)
+        id: atfe-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/atfe
+          key: atfe-${{ env.ATFE_VERSION }}-windows-x86_64
+
+      - name: Arm Toolchain for Embedded (download)
+        if: steps.atfe-cache.outputs.cache-hit != 'true'
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'atfe.zip'
+          $url = "https://github.com/arm/arm-toolchain/releases/download/release-$env:ATFE_VERSION-ATfE/ATfE-$env:ATFE_VERSION-Windows-x86_64.zip"
+          Invoke-WebRequest -Uri $url -OutFile $zip
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne $env:ATFE_SHA256) { throw "ATfE checksum $hash, expected $env:ATFE_SHA256" }
+          Expand-Archive $zip -DestinationPath (Join-Path $env:RUNNER_TEMP 'atfe')
+
+      - name: Arm Toolchain for Embedded (ATFE_ROOT)
+        run: |
+          $clang = Get-ChildItem (Join-Path $env:RUNNER_TEMP 'atfe') -Recurse -Filter clang.exe |
+                   Where-Object { $_.Directory.Name -eq 'bin' } | Select-Object -First 1
+          if (-not $clang) { throw 'clang.exe not found in the toolchain' }
+          "ATFE_ROOT=$($clang.Directory.Parent.FullName)" >> $env:GITHUB_ENV
+
+      - name: Build firmware
+        run: |
+          cmake --preset fw
+          cmake --build --preset fw
+          Get-Content build/fw/generated/waveod_version.h
+
+      - name: Firmware update file (.bin, via portfw)
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $hdr = Get-Content build/fw/generated/waveod_version.h -Raw
+          if ($hdr -match '"([^"]+)"') { $ver = $Matches[1] } else { $ver = 'custom' }
+          $name = 'waveod-' + ($ver -replace '\+','_') + '.bin'
+          python tools/portfw.py blobs/QME-200_FW_USB_V1.2.2.bin "dist/$name" --elf build/fw/waveod.elf
+          if ($LASTEXITCODE) { throw 'portfw failed' }
+          Write-Output "built dist/$name"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          path: dist/*
+          if-no-files-found: error
