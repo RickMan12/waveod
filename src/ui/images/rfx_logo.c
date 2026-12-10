@@ -5838,7 +5838,7 @@ const lv_image_dsc_t rfx_metal = {
     .header = { .magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_RGB888, .w = 440, .h = 106, .stride = 1320 },
     .data_size = sizeof rfx_metal_data,
     .data = rfx_metal_data,
-}};
+};
 
 static LV_ATTRIBUTE_LARGE_CONST const uint8_t rfx_outline_data[] = {
     0x12, 0x78, 0xff, 0x0e, 0x12, 0x78, 0xff, 0x0f, 0x12, 0x78, 0xff, 0x10, 0x12, 0x78, 0xff, 0x12, 0x12, 0x78, 0xff, 0x14, 0x12, 0x78, 0xff, 0x16,
@@ -13621,7 +13621,7 @@ const lv_image_dsc_t rfx_outline = {
     .header = { .magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_ARGB8888, .w = 440, .h = 106, .stride = 1760 },
     .data_size = sizeof rfx_outline_data,
     .data = rfx_outline_data,
-}};
+};
 
 static LV_ATTRIBUTE_LARGE_CONST const uint8_t rfx_cover_data[] = {
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x06, 0x00, 0x00, 0x00, 0x09, 0x00, 0x00, 0x00, 0x0c, 0x00, 0x00, 0x00, 0x0f,
@@ -22817,4 +22817,4 @@ const lv_image_dsc_t rfx_cover = {
     .header = { .magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_ARGB8888, .w = 520, .h = 106, .stride = 2080 },
     .data_size = sizeof rfx_cover_data,
     .data = rfx_cover_data,
-}};
+};
