@@ -116,6 +116,7 @@ set(WAVEOD_APP_SOURCES
     ui/alert.c
     ui/boot.c
     ui/images/logo.c
+    ui/images/rfx_logo.c
     ui/images/icons.c
     ui/diag_panel.c
     ui/footswitch.c
