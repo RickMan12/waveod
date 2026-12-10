@@ -161,7 +161,14 @@ static struct want link_want(const struct ui_ctx *ui, int k, int *is_tap)
         int own = control_colour(r, k, mode);
         int colour = own ? own
                      : menu >= 0 && menu < 16 ? category_colour[menu] : LED_WHITE;
-        w.colour = state ? (uint8_t)colour : LED_OFF;
+        if (mode == CM_STOMP) {             /* STOMP: the key is always lit in the block's colour so you can read
+                                               what it is at a glance; it blinks while the block is on, and stays
+                                               steady while bypassed */
+            w.colour = (uint8_t)colour;
+            w.rate = state ? RATE_500MS : 0;
+        } else {
+            w.colour = state ? (uint8_t)colour : LED_OFF;
+        }
         return w;
     }
     const struct control *l = control_first(r, k, mode, 0, CA_NONE);
