@@ -33,7 +33,9 @@
 #define SPILL_END_MS    1000                /* the fade at the end of the time allowed */
 #define SPILL_QUIET_MS  2500                /* silence this long ends a tail (longer than the delays' repeats) */
 #define SPILL_FLOOR     1e-5f               /* -100 dB of full scale */
-#define SPILL_CPU_MS    1.05f               /* a slower block cuts the tails (the overload guard counts 1.25) */
+#define SPILL_CPU_MS    1.05f               /* 1o bloco lento: larga os slots do drain (nao corta) */
+#define SPILL_CUT_MS    1.18f               /* so corta a cauda acima disto (abaixo do guard 1.25) */
+#define SPILL_CUT_BLOCKS 3                  /* ... e so se continuar lento 3 blocos seguidos (como o guard) */
 #define BLOCKS_OF_MS(ms) ((uint32_t)((ms) * (float)AUDIO_RATE / (1000.0f * AUDIO_FRAMES)) + 1u)
 
 struct spill {
@@ -79,6 +81,7 @@ static struct {
     volatile uint8_t spill_stop;            /* main loop -> interrupt: cut every tail */
     volatile uint8_t spill_on;              /* interrupt: tails running */
     uint32_t spill_max;                     /* blocks a tail may ring (0 = no spillover) */
+    uint8_t spill_slow;                     /* blocos lentos seguidos durante a cauda (p/ o corte tolerante) */
     float spill_in[2 * AUDIO_FRAMES], spill_aux[2 * AUDIO_FRAMES];   /* the input of this block */
     float eq_in[2 * AUDIO_FRAMES];          /* the global EQ's input, for the analyser */
     float spill_io[2 * AUDIO_FRAMES], spill_tmp[2 * AUDIO_FRAMES];
@@ -584,6 +587,22 @@ static int spill_run(int frames)
 /* An overload, or a slow block (`slow`): the tails go first, cut within the next block. On a slow block a tail
    still draining only stops the slots before its delays and reverbs (what they still give out is lost); it is
    cut if the blocks stay slow. */
+/* Bloco lento com cauda: larga de uma vez os slots do drain (amp/cab/EQ antes dos delays e reverbs).
+   NAO corta; a cauda (delays/reverbs) continua soando. */
+static void spill_end_drain(void)
+{
+    for (int i = 0; i < SPILL_TAILS; i++) {
+        struct spill *s = &eng.spill[i];
+        struct chain *c = s->chain;
+        if (!c || s->step >= 1.0f)
+            continue;
+        if (c->skip != s->skip && eng.running) {
+            c->skip = s->skip;
+            c->watch = 0;
+        }
+    }
+}
+
 static void spill_cut_all(int slow)
 {
     for (int i = 0; i < SPILL_TAILS; i++) {
@@ -813,8 +832,14 @@ void engine_audio(const int32_t *in, int32_t *out, int frames)
         st->max_ms = ms;
     if (ms > OVERLOAD_MS)
         st->overruns++;
-    if (eng.spill_on && ms > SPILL_CPU_MS)
-        spill_cut_all(1);
+    if (eng.spill_on && ms > SPILL_CPU_MS) {
+        spill_end_drain();                              /* larga os slots pesados ja no 1o bloco lento */
+        eng.spill_slow = ms > SPILL_CUT_MS ? (uint8_t)(eng.spill_slow + 1) : 0;
+        if (eng.spill_slow >= SPILL_CUT_BLOCKS)         /* so corta se CONTINUAR perto do overload */
+            spill_cut_all(0);
+    } else {
+        eng.spill_slow = 0;
+    }
     if (overload_block(&eng.guard, ms) && eng.chain) {
         chain_bypass_all(eng.chain);        /* here, not in the main loop: it may not get to run */
         spill_cut_all(0);
