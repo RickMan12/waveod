@@ -5,7 +5,10 @@
 
 /* Intro RFX (aprovada): o metal 'RFX' e revelado da esquerda p/ a direita por uma
    cortina de borda suave; o delineado incandescente ambar surge por cima; o metal
-   some, deixando o delineado pulsando (respiro) ate o fim. Toque pula. */
+   some, deixando o delineado pulsando (respiro) ate o fim. Toque pula.
+
+   O metal nasce ESCONDIDO e so aparece no instante em que a cortina comeca a abrir
+   (ja coberto por ela) -> sem flash do logo antes da animacao. */
 
 #define FILL_START   150                    /* ms: cortina comeca a abrir */
 #define FILL_MS      1200                   /* revelacao lateral do metal */
@@ -61,6 +64,30 @@ static void touched(lv_event_t *e)
     boot_skip();
 }
 
+/* chamado quando a cortina comeca a deslizar: revela o metal (ja coberto) -> sem flash */
+static void reveal_metal(lv_anim_t *a)
+{
+    (void)a;
+    lv_obj_clear_flag(b.metal, LV_OBJ_FLAG_HIDDEN);
+}
+
+/* ao fim do fade-in do delineado, inicia o respiro (pulsa pra sempre).
+   Em etapas separadas porque o LVGL so mantem uma animacao por (objeto, callback). */
+static void start_pulse(lv_anim_t *a)
+{
+    (void)a;
+    lv_anim_t p;
+    lv_anim_init(&p);
+    lv_anim_set_var(&p, b.outline);
+    lv_anim_set_exec_cb(&p, set_opa);
+    lv_anim_set_values(&p, LV_OPA_COVER, PULSE_LO);
+    lv_anim_set_duration(&p, PULSE_MS);
+    lv_anim_set_playback_duration(&p, PULSE_MS);
+    lv_anim_set_repeat_count(&p, LV_ANIM_REPEAT_INFINITE);
+    lv_anim_set_path_cb(&p, lv_anim_path_ease_in_out);
+    lv_anim_start(&p);
+}
+
 void boot_start(void)
 {
     b.screen = lv_obj_create(NULL);
@@ -71,33 +98,44 @@ void boot_start(void)
     lv_obj_add_flag(b.screen, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(b.screen, touched, LV_EVENT_PRESSED, 0);
 
-    /* metal embaixo; delineado invisivel por cima; cortina preta no topo cobrindo o metal */
+    /* metal escondido por enquanto; delineado invisivel por cima; cortina preta cobrindo */
     b.metal = image(b.screen, &rfx_metal, RFX_X, RFX_Y);
+    lv_obj_add_flag(b.metal, LV_OBJ_FLAG_HIDDEN);
     b.outline = image(b.screen, &rfx_outline, RFX_X, RFX_Y);
     set_opa(b.outline, LV_OPA_TRANSP);
     b.cover = image(b.screen, &rfx_cover, RFX_X - RFX_FEATHER, RFX_Y);
 
-    /* 1) revelacao lateral suave: a cortina desliza p/ fora (direita) */
-    animate(b.cover, set_x, RFX_X - RFX_FEATHER, RFX_X + RFX_W, FILL_START, FILL_MS, lv_anim_path_ease_in_out);
-    /* 2) delineado incandescente surge por cima do metal */
-    animate(b.outline, set_opa, LV_OPA_TRANSP, LV_OPA_COVER, OUT_START, OUT_MS, lv_anim_path_ease_out);
-    /* 3) metal some, deixando so o delineado */
-    animate(b.metal, set_opa, LV_OPA_COVER, LV_OPA_TRANSP, FOUT_START, FOUT_MS, lv_anim_path_ease_in);
+    /* 1) revelacao lateral suave: a cortina desliza p/ fora (direita).
+          start_cb revela o metal no exato instante em que a cortina comeca (ja coberto). */
+    {
+        lv_anim_t a;
+        lv_anim_init(&a);
+        lv_anim_set_var(&a, b.cover);
+        lv_anim_set_exec_cb(&a, set_x);
+        lv_anim_set_values(&a, RFX_X - RFX_FEATHER, RFX_X + RFX_W);
+        lv_anim_set_delay(&a, FILL_START);
+        lv_anim_set_duration(&a, FILL_MS);
+        lv_anim_set_path_cb(&a, lv_anim_path_ease_in_out);
+        lv_anim_set_start_cb(&a, reveal_metal);
+        lv_anim_start(&a);
+    }
 
-    /* 4) respiro do delineado: pulsa pra sempre apos surgir */
+    /* 2) delineado incandescente surge por cima do metal; ao terminar, comeca o respiro */
     {
         lv_anim_t a;
         lv_anim_init(&a);
         lv_anim_set_var(&a, b.outline);
         lv_anim_set_exec_cb(&a, set_opa);
-        lv_anim_set_values(&a, LV_OPA_COVER, PULSE_LO);
-        lv_anim_set_delay(&a, OUT_START + OUT_MS);
-        lv_anim_set_duration(&a, PULSE_MS);
-        lv_anim_set_playback_duration(&a, PULSE_MS);
-        lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
-        lv_anim_set_path_cb(&a, lv_anim_path_ease_in_out);
+        lv_anim_set_values(&a, LV_OPA_TRANSP, LV_OPA_COVER);
+        lv_anim_set_delay(&a, OUT_START);
+        lv_anim_set_duration(&a, OUT_MS);
+        lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+        lv_anim_set_completed_cb(&a, start_pulse);
         lv_anim_start(&a);
     }
+
+    /* 3) metal some, deixando so o delineado */
+    animate(b.metal, set_opa, LV_OPA_COVER, LV_OPA_TRANSP, FOUT_START, FOUT_MS, lv_anim_path_ease_in);
 
     lv_obj_add_flag(lv_layer_top(), LV_OBJ_FLAG_HIDDEN);          /* top bar e avisos esperam */
     lv_screen_load(b.screen);
