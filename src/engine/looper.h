@@ -33,7 +33,7 @@
 
 #include <stdint.h>
 
-#define LOOPER_SAMPLES 0x78A000u
+#define LOOPER_SAMPLES 0x200000u   /* RFX boot: encolhido p/ liberar SDRAM pras imagens do boot (v0.5.0 usava 0x78A000) */
 
 enum looper_state { LOOP_EMPTY, LOOP_STOPPED, LOOP_PLAY = 3, LOOP_REC, LOOP_DUB };
 enum looper_place { LOOP_PRE, LOOP_POST };
