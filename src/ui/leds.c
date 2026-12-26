@@ -187,7 +187,16 @@ static struct want link_want(const struct ui_ctx *ui, int k, int *is_tap)
         w.colour = mods_active(l->arg) ? (uint8_t)(own ? own : LED_MAGENTA) : LED_OFF;
         return w;
     }
-    return key_want(ui, l->arg, is_tap);
+    w = key_want(ui, l->arg, is_tap);
+    /* waveodmod: a foot given a custom colour (Nome e cor) stays lit in it, so BANK -/+ that jump to a preset
+       show which preset at a glance instead of going dark; automatic (own == 0) keeps the original behaviour.
+       The rate key_want set is kept (TAP still blinks); a preset jump has no on-state, so it holds steady. */
+    {
+        int own = control_colour(r, k, mode);
+        if (own && w.colour != KEEP)
+            w.colour = (uint8_t)own;
+    }
+    return w;
 }
 
 static void normal(const struct ui_ctx *ui)
